@@ -32,8 +32,8 @@ RUN groupadd --system --gid 1001 nodejs \
 # standalone output already includes server.js and a minimal set of node_modules
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-# Currently the project has no public/ directory. If added later, include:
-# COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+# Standalone output does not include public/, so copy static assets (e.g. /images/travel-hero.svg) explicitly.
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 
 # JSON store writes to process.cwd()/data; non-root user needs write permissions
 # (Note: Cloud Run filesystem is ephemeral; data will not persist across redeployments)
