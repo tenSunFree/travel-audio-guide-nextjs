@@ -59,6 +59,9 @@ function makeProduct(overrides: Partial<Product> = {}): Product {
     maxPrice: 200,
     status: "draft",
     featured: false,
+    tags: [],
+    customizable: false,
+    badge: "none",
     createdAt: now,
     updatedAt: now,
     ...overrides,
@@ -228,10 +231,109 @@ describe("ProductEditorPage — new product", () => {
     const user = userEvent.setup();
     renderPage();
 
-    const checkbox = screen.getByRole("checkbox");
+    const checkbox = screen.getByRole("checkbox", { name: /熱門優先/ });
     expect(checkbox).not.toBeChecked();
     await user.click(checkbox);
     expect(checkbox).toBeChecked();
+  });
+});
+
+describe("ProductEditorPage — storefront fields", () => {
+  it("submits tags, customizable and badge to the API", async () => {
+    const user = userEvent.setup();
+    createMock.mockResolvedValue(makeProduct());
+    renderPage();
+
+    await user.type(
+      screen.getByPlaceholderText("例如：折疊迷你小圓扇"),
+      "New Product",
+    );
+    await user.type(
+      screen.getByLabelText("商品圖片網址"),
+      "https://example.com/photo.png",
+    );
+    await user.type(screen.getByPlaceholderText("請輸入最低價格"), "100");
+    await user.type(screen.getByPlaceholderText("請輸入最高價格"), "200");
+    await user.selectOptions(screen.getByLabelText(/前台徽章/), "熱銷");
+    await user.type(
+      screen.getByPlaceholderText("例如：旅行必備, 多色可選"),
+      "旅行必備，多色可選",
+    );
+    await user.click(screen.getByRole("checkbox", { name: /可客製化/ }));
+    await user.click(screen.getByRole("button", { name: "儲存商品" }));
+
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+    expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tags: ["旅行必備", "多色可選"],
+        customizable: true,
+        badge: "bestseller",
+      }),
+    );
+  });
+
+  it("shows a validation error when there are too many tags", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(
+      screen.getByPlaceholderText("例如：旅行必備, 多色可選"),
+      "a,b,c,d,e,f,g,h,i",
+    );
+    await user.click(screen.getByRole("button", { name: "儲存商品" }));
+
+    expect(await screen.findByText("標籤最多 8 個")).toBeInTheDocument();
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the badge and tags in the live preview", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.selectOptions(screen.getByLabelText(/前台徽章/), "新品");
+    await user.type(
+      screen.getByPlaceholderText("例如：旅行必備, 多色可選"),
+      "防潑水, 多尺寸",
+    );
+
+    const preview = screen.getByText("PRODUCT PREVIEW").closest("aside");
+    expect(preview).toHaveTextContent("新品");
+    expect(preview).toHaveTextContent("防潑水");
+    expect(preview).toHaveTextContent("多尺寸");
+  });
+
+  it("previews three unique tags like the public card and says what is hidden", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(
+      screen.getByPlaceholderText("例如：旅行必備, 多色可選"),
+      "旅行必備，台北特色、旅行必備,戶外探索,第四個,第五個",
+    );
+
+    const preview = screen.getByText("PRODUCT PREVIEW").closest("aside");
+    const chips = Array.from(preview?.querySelectorAll(".tag-row .tag") ?? []);
+    expect(chips.map((chip) => chip.textContent)).toEqual([
+      "旅行必備",
+      "台北特色",
+      "戶外探索",
+    ]);
+    expect(preview).toHaveTextContent("前台卡片只顯示前 3 個標籤，其餘 2 個");
+  });
+
+  it("pre-fills the new fields when editing", async () => {
+    const product = makeProduct({
+      tags: ["台北特色", "多色可選"],
+      customizable: true,
+      badge: "popular",
+    });
+    getByIdMock.mockResolvedValue(product);
+
+    renderPage(product.id);
+
+    expect(await screen.findByDisplayValue("台北特色, 多色可選")).toBeVisible();
+    expect(screen.getByLabelText(/前台徽章/)).toHaveValue("popular");
+    expect(screen.getByRole("checkbox", { name: /可客製化/ })).toBeChecked();
   });
 });
 

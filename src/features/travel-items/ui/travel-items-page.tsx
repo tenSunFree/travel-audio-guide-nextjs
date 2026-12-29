@@ -32,7 +32,10 @@ import {
   type ReactNode,
 } from "react";
 import { publishedProductListQuery } from "@/shared/api/product.queries";
-import type { Product } from "@/shared/api/product.schema";
+import {
+  PRODUCT_BADGE_LABELS,
+  type Product,
+} from "@/shared/api/product.schema";
 
 const ALL_CATEGORIES = "全部分類";
 const SORT_OPTIONS = ["熱門優先", "價格低到高", "價格高到低"] as const;
@@ -61,15 +64,27 @@ const PRICE_RANGES: PriceRange[] = [
   { label: "NT$501 以上", match: (product) => product.minPrice > 500 },
 ];
 
-// 設計稿中的六個圖示先作為導覽性介紹；既有 Product 尚無對應 tags。
-const HIGHLIGHTS = [
-  { label: "旅行必備", icon: Plane },
-  { label: "行李收納", icon: BriefcaseBusiness },
-  { label: "台北特色", icon: Gift },
-  { label: "戶外探索", icon: Mountain },
-  { label: "旅行配件", icon: Camera },
-  { label: "客製禮贈", icon: Tag },
+// 六個快捷圖示：點擊後依商品標籤篩選（「客製禮贈」改依 customizable）。
+type Highlight = {
+  label: string;
+  icon: typeof Plane;
+  match: (product: Product) => boolean;
+};
+
+const hasTag = (label: string) => (product: Product) =>
+  product.tags.includes(label);
+
+const HIGHLIGHTS: Highlight[] = [
+  { label: "旅行必備", icon: Plane, match: hasTag("旅行必備") },
+  { label: "行李收納", icon: BriefcaseBusiness, match: hasTag("行李收納") },
+  { label: "台北特色", icon: Gift, match: hasTag("台北特色") },
+  { label: "戶外探索", icon: Mountain, match: hasTag("戶外探索") },
+  { label: "旅行配件", icon: Camera, match: hasTag("旅行配件") },
+  { label: "客製禮贈", icon: Tag, match: (product) => product.customizable },
 ];
+
+const CUSTOM_FILTER_ALL = "可客製化";
+const CUSTOM_FILTER_ONLY = "僅看可客製";
 
 const PRICE_FORMATTER = new Intl.NumberFormat("zh-TW");
 
@@ -159,7 +174,11 @@ function ProductCard({
           loading="lazy"
           decoding="async"
         />
-        <span className="tp-badge">{product.category}</span>
+        <span className={`tp-badge is-${product.badge}`}>
+          {product.badge === "none"
+            ? product.category
+            : PRODUCT_BADGE_LABELS[product.badge]}
+        </span>
         <button
           type="button"
           className={`tp-favorite${isFavorite ? " is-active" : ""}`}
@@ -175,7 +194,9 @@ function ProductCard({
         <h2>{product.name}</h2>
         <p className="tp-description">{product.description}</p>
         <div className="tp-chips">
-          {product.featured && <span className="is-featured">推薦商品</span>}
+          {product.tags.slice(0, 3).map((tag) => (
+            <span key={tag}>{tag}</span>
+          ))}
         </div>
         <div className="tp-card-footer">
           <div className="tp-price">
@@ -318,6 +339,8 @@ export function TravelItemsPage() {
   const [priceIndex, setPriceIndex] = useState("0");
   const [view, setView] = useState<ViewMode>("grid");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [customFilter, setCustomFilter] = useState(CUSTOM_FILTER_ALL);
+  const [activeHighlight, setActiveHighlight] = useState<string | null>(null);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const inquiryTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -359,14 +382,22 @@ export function TravelItemsPage() {
   const visible = useMemo(() => {
     const keyword = query.trim().toLocaleLowerCase("zh-TW");
     const range = PRICE_RANGES[Number(priceIndex)] ?? PRICE_RANGES[0];
+    const highlight = HIGHLIGHTS.find((item) => item.label === activeHighlight);
     return products
       .filter(
         (product) =>
           (category === ALL_CATEGORIES || product.category === category) &&
           range.match(product) &&
+          (customFilter !== CUSTOM_FILTER_ONLY || product.customizable) &&
+          (!highlight || highlight.match(product)) &&
           (!favoritesOnly || favoriteSet.has(product.id)) &&
           (!keyword ||
-            [product.name, product.description, product.category]
+            [
+              product.name,
+              product.description,
+              product.category,
+              ...product.tags,
+            ]
               .join(" ")
               .toLocaleLowerCase("zh-TW")
               .includes(keyword)),
@@ -379,7 +410,17 @@ export function TravelItemsPage() {
           b.updatedAt.localeCompare(a.updatedAt)
         );
       });
-  }, [products, query, category, sort, priceIndex, favoritesOnly, favoriteSet]);
+  }, [
+    products,
+    query,
+    category,
+    sort,
+    priceIndex,
+    customFilter,
+    activeHighlight,
+    favoritesOnly,
+    favoriteSet,
+  ]);
 
   // 固定函式身分：InquiryDialog 的 effect 依賴它，避免每次重繪都重新聚焦。
   const closeDialog = useCallback(() => {
@@ -509,8 +550,18 @@ export function TravelItemsPage() {
           <ul className="tp-highlights" aria-label="商品特色">
             {HIGHLIGHTS.map(({ label, icon: Icon }) => (
               <li key={label}>
-                <Icon size={32} strokeWidth={1.45} aria-hidden="true" />
-                <span>{label}</span>
+                <button
+                  type="button"
+                  aria-pressed={activeHighlight === label}
+                  onClick={() =>
+                    setActiveHighlight((current) =>
+                      current === label ? null : label,
+                    )
+                  }
+                >
+                  <Icon size={32} strokeWidth={1.45} aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
               </li>
             ))}
           </ul>
@@ -557,6 +608,14 @@ export function TravelItemsPage() {
                 {range.label}
               </option>
             ))}
+          </SelectBox>
+          <SelectBox
+            label="客製化篩選"
+            value={customFilter}
+            onChange={setCustomFilter}
+          >
+            <option>{CUSTOM_FILTER_ALL}</option>
+            <option>{CUSTOM_FILTER_ONLY}</option>
           </SelectBox>
           <span className="tp-result-count" role="status">
             共 {visible.length} 項商品

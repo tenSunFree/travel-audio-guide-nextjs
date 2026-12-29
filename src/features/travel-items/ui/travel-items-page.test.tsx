@@ -43,6 +43,9 @@ function makeProduct(overrides: Partial<Product> = {}): Product {
     maxPrice: 200,
     status: "published",
     featured: false,
+    tags: [],
+    customizable: false,
+    badge: "none",
     createdAt: now,
     updatedAt: now,
     ...overrides,
@@ -380,5 +383,114 @@ describe("TravelItemsPage — redesign behavior", () => {
     expect(
       screen.queryByRole("navigation", { name: "展開導覽" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("TravelItemsPage — badges, tags and customization", () => {
+  it("shows the badge label, and falls back to the category without one", async () => {
+    listPublishedMock.mockResolvedValue([
+      makeProduct({
+        name: "有徽章",
+        badge: "bestseller",
+        updatedAt: "2026-02-01T00:00:00.000Z",
+        category: "旅遊小物",
+      }),
+      makeProduct({
+        name: "無徽章",
+        slug: "no-badge",
+        badge: "none",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        category: "收納用品",
+      }),
+    ]);
+    const { container } = renderPage();
+    await screen.findByText("有徽章");
+
+    const badges = Array.from(container.querySelectorAll(".tp-badge"));
+    expect(badges.map((b) => b.textContent)).toEqual(["熱銷", "收納用品"]);
+    expect(badges[0]).toHaveClass("is-bestseller");
+  });
+
+  it("renders up to three tags on the card", async () => {
+    listPublishedMock.mockResolvedValue([
+      makeProduct({ tags: ["可客製", "多色可選", "台北限定", "第四個"] }),
+    ]);
+    const { container } = renderPage();
+    await screen.findByText("旅行收納包");
+
+    const chips = Array.from(container.querySelectorAll(".tp-chips span")).map(
+      (c) => c.textContent,
+    );
+    expect(chips).toEqual(["可客製", "多色可選", "台北限定"]);
+  });
+
+  it("searches product tags", async () => {
+    const user = userEvent.setup();
+    listPublishedMock.mockResolvedValue([
+      makeProduct({ name: "甲商品", tags: ["防潑水"] }),
+      makeProduct({ name: "乙商品", slug: "b", tags: [] }),
+    ]);
+    renderPage();
+    await screen.findByText("甲商品");
+
+    await user.type(screen.getByPlaceholderText("搜尋台北旅行小物…"), "防潑水");
+
+    expect(screen.getByText("甲商品")).toBeInTheDocument();
+    expect(screen.queryByText("乙商品")).not.toBeInTheDocument();
+  });
+
+  it("filters customizable products with the 可客製化 dropdown", async () => {
+    const user = userEvent.setup();
+    listPublishedMock.mockResolvedValue([
+      makeProduct({ name: "客製款", customizable: true }),
+      makeProduct({ name: "現貨款", slug: "stock", customizable: false }),
+    ]);
+    renderPage();
+    await screen.findByText("客製款");
+    expect(screen.getByText("現貨款")).toBeInTheDocument();
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "客製化篩選" }),
+      "僅看可客製",
+    );
+
+    expect(screen.getByText("客製款")).toBeInTheDocument();
+    expect(screen.queryByText("現貨款")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("共 1 項商品");
+  });
+
+  it("filters by a hero highlight (tag) and toggles it off again", async () => {
+    const user = userEvent.setup();
+    listPublishedMock.mockResolvedValue([
+      makeProduct({ name: "收納商品", tags: ["行李收納"] }),
+      makeProduct({ name: "其他商品", slug: "other", tags: ["戶外探索"] }),
+    ]);
+    renderPage();
+    await screen.findByText("收納商品");
+
+    const highlight = screen.getByRole("button", { name: "行李收納" });
+    await user.click(highlight);
+    expect(highlight).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("收納商品")).toBeInTheDocument();
+    expect(screen.queryByText("其他商品")).not.toBeInTheDocument();
+
+    await user.click(highlight);
+    expect(highlight).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("其他商品")).toBeInTheDocument();
+  });
+
+  it("uses the customizable flag for the 客製禮贈 highlight", async () => {
+    const user = userEvent.setup();
+    listPublishedMock.mockResolvedValue([
+      makeProduct({ name: "客製款", customizable: true }),
+      makeProduct({ name: "現貨款", slug: "stock" }),
+    ]);
+    renderPage();
+    await screen.findByText("客製款");
+
+    await user.click(screen.getByRole("button", { name: "客製禮贈" }));
+
+    expect(screen.getByText("客製款")).toBeInTheDocument();
+    expect(screen.queryByText("現貨款")).not.toBeInTheDocument();
   });
 });

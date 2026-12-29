@@ -1,6 +1,7 @@
 import {
   productFormSchema,
   productSchema,
+  productToFormInput,
   type ProductFormInput,
 } from "./product.schema";
 
@@ -190,5 +191,100 @@ describe("productSchema", () => {
         updatedAt: "2026-01-01",
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("product storefront fields (tags / customizable / badge)", () => {
+  it("defaults the new fields so legacy products.json still parses", () => {
+    const parsed = productSchema.parse(validProduct());
+
+    expect(parsed.tags).toEqual([]);
+    expect(parsed.customizable).toBe(false);
+    expect(parsed.badge).toBe("none");
+  });
+
+  it("defaults the new fields when the admin form omits them", () => {
+    const parsed = productFormSchema.parse(validFormInput());
+
+    expect(parsed.tags).toEqual([]);
+    expect(parsed.customizable).toBe(false);
+    expect(parsed.badge).toBe("none");
+  });
+
+  it("parses a comma separated tags string (ASCII and full-width commas)", () => {
+    const parsed = productFormSchema.parse({
+      ...validFormInput(),
+      tags: " 旅行必備，多色可選、台北限定, 旅行必備 ,, ",
+    });
+
+    expect(parsed.tags).toEqual(["旅行必備", "多色可選", "台北限定"]);
+  });
+
+  it("accepts a tags array from the API and de-duplicates it", () => {
+    const parsed = productFormSchema.parse({
+      ...validFormInput(),
+      tags: ["防潑水", " 防潑水 ", "多尺寸"],
+    });
+
+    expect(parsed.tags).toEqual(["防潑水", "多尺寸"]);
+  });
+
+  it("rejects too many tags", () => {
+    const result = productFormSchema.safeParse({
+      ...validFormInput(),
+      tags: Array.from({ length: 9 }, (_, i) => `標籤${i}`),
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects more than 8 tags in stored products.json too", () => {
+    expect(
+      productSchema.safeParse({
+        ...validProduct(),
+        tags: Array.from({ length: 9 }, (_, i) => `標籤${i}`),
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects duplicate, blank or over-long tags in stored products.json", () => {
+    for (const tags of [["旅行必備", "旅行必備"], ["   "], ["a".repeat(21)]]) {
+      expect(productSchema.safeParse({ ...validProduct(), tags }).success).toBe(
+        false,
+      );
+    }
+  });
+
+  it("rejects a tag that is too long", () => {
+    const result = productFormSchema.safeParse({
+      ...validFormInput(),
+      tags: "a".repeat(21),
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects an unknown badge", () => {
+    expect(
+      productFormSchema.safeParse({ ...validFormInput(), badge: "sale" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("round-trips a product through productToFormInput", () => {
+    const product = productSchema.parse({
+      ...validProduct(),
+      tags: ["旅行必備", "多色可選"],
+      customizable: true,
+      badge: "bestseller",
+    });
+
+    const input = productToFormInput(product);
+    expect(input.tags).toBe("旅行必備, 多色可選");
+
+    const parsed = productFormSchema.parse(input);
+    expect(parsed.tags).toEqual(product.tags);
+    expect(parsed.customizable).toBe(true);
+    expect(parsed.badge).toBe("bestseller");
   });
 });

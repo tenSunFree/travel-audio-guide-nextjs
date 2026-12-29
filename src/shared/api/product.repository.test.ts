@@ -16,6 +16,9 @@ function makeProduct(overrides: Partial<Product> = {}): Product {
     maxPrice: 200,
     status: "draft",
     featured: false,
+    tags: [],
+    customizable: false,
+    badge: "none",
     createdAt: now,
     updatedAt: now,
     ...overrides,
@@ -33,6 +36,9 @@ function makeFormValues(): ProductFormValues {
     maxPrice: 200,
     status: "draft",
     featured: false,
+    tags: [],
+    customizable: false,
+    badge: "none",
   };
 }
 

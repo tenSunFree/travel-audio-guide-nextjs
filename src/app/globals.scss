@@ -663,6 +663,11 @@ textarea {
   padding: 4px 9px;
   font-size: 12px;
 }
+.field-help {
+  margin: -6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
 .product-price {
   color: #b91f54;
   font-size: 22px;
@@ -929,14 +934,31 @@ textarea {
   padding: 0;
   list-style: none;
   li {
-    display: flex;
-    align-items: center;
-    flex-direction: column;
-    gap: 6px;
     min-width: 65px;
     white-space: nowrap;
     font-size: 12px;
     font-weight: 500;
+  }
+  button {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    padding: 6px 4px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    transition: background 160ms ease;
+    &:hover {
+      background: rgb(48 72 60 / 7%);
+    }
+    &[aria-pressed="true"] {
+      background: rgb(48 72 60 / 14%);
+      box-shadow: inset 0 0 0 1.5px var(--tp-green);
+    }
   }
   svg {
     color: var(--tp-green);
@@ -945,7 +967,7 @@ textarea {
 .tp-page .tp-hero-script {
   position: absolute;
   right: 3.5%;
-  top: 96px;
+  top: 34px;
   color: #2f4a3b;
   font-family: "Brush Script MT", cursive;
   font-size: 32px;
@@ -1076,6 +1098,36 @@ textarea {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.tp-page .tp-badge {
+  &.is-bestseller {
+    background: rgb(250 223 208 / 95%);
+    color: #a4481f;
+  }
+  &.is-popular {
+    background: rgb(240 226 205 / 95%);
+    color: #84581f;
+  }
+  &.is-new {
+    background: rgb(212 228 245 / 95%);
+    color: #2a5a8c;
+  }
+  &.is-customizable {
+    background: rgb(215 234 227 / 95%);
+    color: #305850;
+  }
+  &.is-essential {
+    background: rgb(214 232 242 / 95%);
+    color: #2c5f78;
+  }
+  &.is-taipei {
+    background: rgb(247 222 226 / 95%);
+    color: #9a3b4b;
+  }
+  &.is-outdoor {
+    background: rgb(221 236 214 / 95%);
+    color: #3f6b2e;
+  }
+}
 .tp-page .tp-favorite {
   position: absolute;
   top: 10px;
@@ -1130,10 +1182,6 @@ textarea {
     background: #edece8;
     color: #7b807b;
     font-size: 11px;
-  }
-  .is-featured {
-    background: #fae7db;
-    color: #ae5632;
   }
 }
 .tp-page .tp-card-footer {
@@ -1375,10 +1423,15 @@ textarea {
   }
   .tp-page .tp-hero {
     min-height: 360px;
-    background-position:
-      center,
-      62% center,
-      center;
+    background:
+      linear-gradient(
+        180deg,
+        rgb(250 248 245 / 94%) 0%,
+        rgb(250 248 245 / 84%) 58%,
+        rgb(250 248 245 / 40%) 100%
+      ),
+      url("/images/travel-hero.svg") 62% center / cover no-repeat,
+      linear-gradient(125deg, #f4eade, #d9ded0);
   }
   .tp-page .tp-hero-inner {
     padding: 34px 18px;

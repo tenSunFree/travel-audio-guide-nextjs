@@ -33,6 +33,9 @@ function makeProduct(overrides: Partial<Product> = {}): Product {
     maxPrice: 200,
     status: "draft",
     featured: false,
+    tags: [],
+    customizable: false,
+    badge: "none",
     createdAt: now,
     updatedAt: now,
     ...overrides,
@@ -52,6 +55,9 @@ function makeFormValues(
     maxPrice: 200,
     status: "draft",
     featured: false,
+    tags: [],
+    customizable: false,
+    badge: "none",
     ...overrides,
   };
 }
@@ -153,6 +159,22 @@ describe("productStore", () => {
 
       expect(writeFileMock).toHaveBeenCalledTimes(1);
       expect(renameMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("persists tags, customizable and badge", async () => {
+      const product = await productStore.create(
+        makeFormValues({
+          tags: ["旅行必備", "多色可選"],
+          customizable: true,
+          badge: "taipei",
+        }),
+      );
+
+      expect(product.tags).toEqual(["旅行必備", "多色可選"]);
+      expect(product.customizable).toBe(true);
+      expect(product.badge).toBe("taipei");
+      const written = JSON.parse(String(writeFileMock.mock.calls[0][1]));
+      expect(written[0]).toMatchObject({ customizable: true, badge: "taipei" });
     });
 
     it("rejects duplicate slug", async () => {
@@ -291,6 +313,22 @@ describe("productStore", () => {
       readFileMock.mockResolvedValue("{bad-json");
 
       await expect(productStore.list()).rejects.toThrow("商品資料檔案格式錯誤");
+    });
+
+    it("reads legacy products saved without tags / customizable / badge", async () => {
+      const { tags, customizable, badge, ...legacy } = makeProduct({
+        status: "published",
+      });
+      void tags;
+      void customizable;
+      void badge;
+      readFileMock.mockResolvedValue(JSON.stringify([legacy]));
+
+      const [product] = await productStore.listPublished();
+
+      expect(product.tags).toEqual([]);
+      expect(product.customizable).toBe(false);
+      expect(product.badge).toBe("none");
     });
 
     it("throws when persisted product fails schema validation", async () => {
