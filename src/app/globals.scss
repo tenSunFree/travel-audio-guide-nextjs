@@ -789,6 +789,10 @@ textarea {
   gap: 10px;
   background: #f5f5f4;
   border-radius: 999px;
+  &:focus-within {
+    outline: 3px solid rgb(48 72 60 / 45%);
+    outline-offset: 2px;
+  }
   input {
     flex: 1;
     min-width: 0;

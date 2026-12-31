@@ -44,6 +44,17 @@ const FAVORITES_STORAGE_KEY = "taipei-pick:favorites:v1";
 type SortOption = (typeof SORT_OPTIONS)[number];
 type ViewMode = "grid" | "list";
 
+const PRICE_FORMATTER = new Intl.NumberFormat("zh-TW");
+
+// 台幣以整數顯示；篩選與顯示共用同一個取整結果，兩者才不會對不上。
+function roundPrice(price: number): number {
+  return Math.round(price);
+}
+
+function formatPrice(price: number): string {
+  return PRICE_FORMATTER.format(roundPrice(price));
+}
+
 type PriceRange = {
   label: string;
   match: (product: Product) => boolean;
@@ -52,16 +63,24 @@ type PriceRange = {
 // 依「最低報價 / 起價」分級，與卡片的「NT$ xxx 起」一致。
 const PRICE_RANGES: PriceRange[] = [
   { label: "價格範圍", match: () => true },
-  { label: "NT$100 以下", match: (product) => product.minPrice <= 100 },
+  {
+    label: "NT$100 以下",
+    match: (product) => roundPrice(product.minPrice) <= 100,
+  },
   {
     label: "NT$101–300",
-    match: (product) => product.minPrice > 100 && product.minPrice <= 300,
+    match: (product) =>
+      roundPrice(product.minPrice) > 100 && roundPrice(product.minPrice) <= 300,
   },
   {
     label: "NT$301–500",
-    match: (product) => product.minPrice > 300 && product.minPrice <= 500,
+    match: (product) =>
+      roundPrice(product.minPrice) > 300 && roundPrice(product.minPrice) <= 500,
   },
-  { label: "NT$501 以上", match: (product) => product.minPrice > 500 },
+  {
+    label: "NT$501 以上",
+    match: (product) => roundPrice(product.minPrice) > 500,
+  },
 ];
 
 // 六個快捷圖示：點擊後依商品標籤篩選（「客製禮贈」改依 customizable）。
@@ -85,8 +104,6 @@ const HIGHLIGHTS: Highlight[] = [
 
 const CUSTOM_FILTER_ALL = "可客製化";
 const CUSTOM_FILTER_ONLY = "僅看可客製";
-
-const PRICE_FORMATTER = new Intl.NumberFormat("zh-TW");
 
 const FAVORITES_EVENT = "taipei-pick:favorites-change";
 const EMPTY_FAVORITES = "[]";
@@ -201,7 +218,7 @@ function ProductCard({
         <div className="tp-card-footer">
           <div className="tp-price">
             <div className="tp-price-line">
-              <strong>NT${PRICE_FORMATTER.format(product.minPrice)}</strong>
+              <strong>NT${formatPrice(product.minPrice)}</strong>
               <span>起</span>
             </div>
             <small>依數量／規格另行報價</small>
@@ -233,7 +250,7 @@ function InquiryDialog({
     "idle",
   );
 
-  const inquiryText = `您好，我想詢問以下商品：\n商品：${product.name}\n參考起價：NT$${PRICE_FORMATTER.format(product.minPrice)}\n預計數量：\n需求規格／客製內容：\n希望交期：\n聯絡方式：`;
+  const inquiryText = `您好，我想詢問以下商品：\n商品：${product.name}\n參考起價：NT$${formatPrice(product.minPrice)}\n預計數量：\n需求規格／客製內容：\n希望交期：\n聯絡方式：`;
   const [text, setText] = useState(inquiryText);
 
   useEffect(() => {
@@ -299,8 +316,8 @@ function InquiryDialog({
         <h2 id="tp-inquiry-title">{product.name}</h2>
         <p id="tp-inquiry-description">{product.description}</p>
         <p className="tp-dialog-price">
-          參考起價 NT${PRICE_FORMATTER.format(product.minPrice)}，最高參考價 NT$
-          {PRICE_FORMATTER.format(product.maxPrice)}
+          參考起價 NT${formatPrice(product.minPrice)}，最高參考價 NT$
+          {formatPrice(product.maxPrice)}
         </p>
         <label className="tp-inquiry-label" htmlFor="tp-inquiry-text">
           詢價內容（可自行修改複製後的文字）
@@ -309,7 +326,10 @@ function InquiryDialog({
           id="tp-inquiry-text"
           rows={7}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+            setCopyStatus("idle");
+          }}
         />
         <p className="tp-dialog-note">
           目前尚未串接詢價送出服務；請複製以上範本，透過你既有的聯絡管道送出。
@@ -355,11 +375,17 @@ export function TravelItemsPage() {
     [favoritesRaw],
   );
   const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+  // 已下架的商品仍保留在收藏紀錄，但不計入目前顯示的數量。
+  const favoriteCount = products.filter((product) =>
+    favoriteSet.has(product.id),
+  ).length;
 
   const toggleFavorite = (id: string) => {
-    const updated = favoriteSet.has(id)
-      ? favoriteIds.filter((item) => item !== id)
-      : [...favoriteIds, id];
+    // 以 storage 的最新內容為基礎，避免蓋掉其他分頁剛存的收藏。
+    const others = parseFavorites(readFavorites()).filter(
+      (item) => item !== id,
+    );
+    const updated = favoriteSet.has(id) ? others : [...others, id];
     try {
       window.localStorage.setItem(
         FAVORITES_STORAGE_KEY,
@@ -501,7 +527,7 @@ export function TravelItemsPage() {
               onClick={() => setFavoritesOnly((value) => !value)}
             >
               <Heart size={22} fill={favoritesOnly ? "currentColor" : "none"} />
-              {favoriteIds.length > 0 && <sup>{favoriteIds.length}</sup>}
+              {favoriteCount > 0 && <sup>{favoriteCount}</sup>}
             </button>
             <span className="tp-cart" aria-label="詢價車尚未啟用，目前 0 件">
               <ShoppingCart size={23} aria-hidden="true" />

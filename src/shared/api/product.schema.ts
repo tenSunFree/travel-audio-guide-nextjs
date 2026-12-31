@@ -50,17 +50,14 @@ export const MAX_PRODUCT_TAG_LENGTH = 20;
 // 儲存的 JSON 與後台表單共用同一組標籤限制。表單會先正規化分隔符號並去重，
 // 再交給這個 schema 檢查。
 const productTagsSchema = z
-  .array(
-    z
-      .string()
-      .trim()
-      .min(1, "標籤不可為空白")
-      .max(
-        MAX_PRODUCT_TAG_LENGTH,
-        `每個標籤最多 ${MAX_PRODUCT_TAG_LENGTH} 個字`,
-      ),
-  )
+  .array(z.string().trim())
   .max(MAX_PRODUCT_TAGS, `標籤最多 ${MAX_PRODUCT_TAGS} 個`)
+  // 用 refine 檢查每個標籤，錯誤才會掛在 tags 欄位本身，後台表單才顯示得出來。
+  .refine((tags) => tags.every((tag) => tag.length > 0), "標籤不可為空白")
+  .refine(
+    (tags) => tags.every((tag) => tag.length <= MAX_PRODUCT_TAG_LENGTH),
+    `每個標籤最多 ${MAX_PRODUCT_TAG_LENGTH} 個字`,
+  )
   .refine((tags) => new Set(tags).size === tags.length, "標籤不可重複");
 
 export const productSchema = z.object({
@@ -108,9 +105,12 @@ const priceSchema = z
 const tagsSchema = z
   .union([z.string(), z.array(z.string())])
   .transform((value) =>
-    typeof value === "string"
-      ? parseTags(value.replace(/[，、]/g, ","))
-      : parseTags(value.join(",")),
+    parseTags(
+      (typeof value === "string" ? value : value.join(",")).replace(
+        /[，、]/g,
+        ",",
+      ),
+    ),
   )
   .pipe(productTagsSchema);
 

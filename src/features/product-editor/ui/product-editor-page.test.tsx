@@ -374,3 +374,19 @@ describe("ProductEditorPage — editing an existing product", () => {
     );
   });
 });
+
+describe("ProductEditorPage — tag length", () => {
+  it("shows a message when a single tag is too long", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(
+      screen.getByPlaceholderText("例如：旅行必備, 多色可選"),
+      "a".repeat(21),
+    );
+    await user.click(screen.getByRole("button", { name: "儲存商品" }));
+
+    expect(await screen.findByText("每個標籤最多 20 個字")).toBeInTheDocument();
+    expect(createMock).not.toHaveBeenCalled();
+  });
+});

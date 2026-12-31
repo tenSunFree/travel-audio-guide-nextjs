@@ -288,3 +288,23 @@ describe("product storefront fields (tags / customizable / badge)", () => {
     expect(parsed.badge).toBe("bestseller");
   });
 });
+
+describe("product tags — review regressions", () => {
+  it("reports an over-long tag on the tags field itself", () => {
+    const result = productFormSchema.safeParse({
+      ...validFormInput(),
+      tags: "a".repeat(21),
+    });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([["tags"]]);
+  });
+
+  it("splits full-width separators inside array items too", () => {
+    const parsed = productFormSchema.parse({
+      ...validFormInput(),
+      tags: ["旅行必備，多色可選", "防潑水、多尺寸"],
+    });
+
+    expect(parsed.tags).toEqual(["旅行必備", "多色可選", "防潑水", "多尺寸"]);
+  });
+});

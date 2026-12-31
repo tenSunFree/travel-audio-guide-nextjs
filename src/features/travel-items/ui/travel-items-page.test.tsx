@@ -494,3 +494,76 @@ describe("TravelItemsPage — badges, tags and customization", () => {
     expect(screen.queryByText("現貨款")).not.toBeInTheDocument();
   });
 });
+
+describe("TravelItemsPage — review regressions", () => {
+  const FAVORITES_KEY = "taipei-pick:favorites:v1";
+
+  it("filters by the same rounded price that the card shows", async () => {
+    const user = userEvent.setup();
+    listPublishedMock.mockResolvedValue([
+      makeProduct({ name: "小數價格", minPrice: 100.0004, maxPrice: 200 }),
+    ]);
+    renderPage();
+    await screen.findByText("小數價格");
+    expect(screen.getByText("NT$100")).toBeInTheDocument();
+
+    const select = screen.getByRole("combobox", { name: "起價範圍" });
+    await user.selectOptions(select, "NT$100 以下");
+    expect(screen.getByText("小數價格")).toBeInTheDocument();
+    await user.selectOptions(select, "NT$101–300");
+    expect(screen.queryByText("小數價格")).not.toBeInTheDocument();
+  });
+
+  it("asks the user to copy again after the inquiry text is edited", async () => {
+    const user = userEvent.setup();
+    listPublishedMock.mockResolvedValue([makeProduct()]);
+    renderPage();
+    await user.click(
+      await screen.findByRole("button", { name: "查看商品與詢價" }),
+    );
+
+    await user.click(screen.getByRole("button", { name: "複製詢價內容" }));
+    await screen.findByRole("button", { name: "已複製詢價內容" });
+    await user.type(
+      screen.getByRole("textbox", { name: /詢價內容/ }),
+      "100 個",
+    );
+
+    expect(
+      screen.getByRole("button", { name: "複製詢價內容" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps a favorite that another tab saved in the meantime", async () => {
+    const user = userEvent.setup();
+    const product = makeProduct();
+    listPublishedMock.mockResolvedValue([product]);
+    renderPage();
+    const button = await screen.findByRole("button", {
+      name: "加入收藏：旅行收納包",
+    });
+
+    // 模擬另一個分頁已寫入，但這個分頁還沒收到 storage 事件。
+    window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(["other-tab"]));
+    await user.click(button);
+
+    expect(
+      JSON.parse(window.localStorage.getItem(FAVORITES_KEY) ?? "[]"),
+    ).toEqual(["other-tab", product.id]);
+  });
+
+  it("counts only favorites that are still in the catalog", async () => {
+    const product = makeProduct();
+    window.localStorage.setItem(
+      FAVORITES_KEY,
+      JSON.stringify([product.id, "unpublished-product"]),
+    );
+    listPublishedMock.mockResolvedValue([product]);
+    renderPage();
+    await screen.findByText("旅行收納包");
+
+    expect(
+      screen.getByRole("button", { name: "只看我的收藏" }),
+    ).toHaveTextContent(/^1$/);
+  });
+});
