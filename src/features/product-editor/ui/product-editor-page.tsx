@@ -9,13 +9,21 @@ import { useForm } from "react-hook-form";
 import { productDetailQuery, productKeys } from "@/shared/api/product.queries";
 import { productRepository } from "@/shared/api/product.repository";
 import {
+  MAX_PRODUCT_TAGS,
+  PRODUCT_BADGE_LABELS,
+  SUGGESTED_PRODUCT_TAGS,
+  productBadgeSchema,
   productFormSchema,
+  productToFormInput,
   type ProductFormInput,
   type ProductFormValues,
 } from "@/shared/api/product.schema";
 import { imageFileToDataUrl } from "@/shared/lib/image-file-to-data-url";
+import { parseTags } from "@/shared/lib/tags";
 import { slugify } from "@/shared/lib/slugify";
 import { PageHeader } from "@/shared/ui/page-header";
+
+const PREVIEW_TAG_LIMIT = 3;
 
 const emptyValues: ProductFormInput = {
   name: "",
@@ -27,6 +35,9 @@ const emptyValues: ProductFormInput = {
   maxPrice: "",
   status: "draft",
   featured: false,
+  tags: "",
+  customizable: false,
+  badge: "none",
 };
 
 export function ProductEditorPage({ productId }: { productId?: string }) {
@@ -53,17 +64,7 @@ export function ProductEditorPage({ productId }: { productId?: string }) {
     // (i.e. not dirty). This prevents background polling or refetch-on-focus
     // from overwriting the user's unsaved input.
     if (product && !form.formState.isDirty) {
-      form.reset({
-        name: product.name,
-        slug: product.slug,
-        description: product.description,
-        category: product.category,
-        imageUrl: product.imageUrl,
-        minPrice: product.minPrice,
-        maxPrice: product.maxPrice,
-        status: product.status,
-        featured: product.featured,
-      });
+      form.reset(productToFormInput(product));
     }
   }, [product, form]);
 
@@ -79,17 +80,7 @@ export function ProductEditorPage({ productId }: { productId?: string }) {
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: productKeys.all });
       router.replace(`/admin/products/${saved.id}/edit`);
-      form.reset({
-        name: saved.name,
-        slug: saved.slug,
-        description: saved.description,
-        category: saved.category,
-        imageUrl: saved.imageUrl,
-        minPrice: saved.minPrice,
-        maxPrice: saved.maxPrice,
-        status: saved.status,
-        featured: saved.featured,
-      });
+      form.reset(productToFormInput(saved));
     },
   });
 
@@ -103,6 +94,17 @@ export function ProductEditorPage({ productId }: { productId?: string }) {
   const imageUrl = form.watch("imageUrl");
   const minPrice = form.watch("minPrice");
   const maxPrice = form.watch("maxPrice");
+  const watchedBadge = form.watch("badge") ?? "none";
+  const rawTags = form.watch("tags") ?? "";
+  const normalizedTags = parseTags(
+    (Array.isArray(rawTags) ? rawTags.join(",") : rawTags).replace(
+      /[，、]/g,
+      ",",
+    ),
+  );
+  // 前台商品卡片最多顯示 3 個標籤，預覽與它保持一致。
+  const previewTags = normalizedTags.slice(0, PREVIEW_TAG_LIMIT);
+  const hiddenTagCount = normalizedTags.length - previewTags.length;
   const imageFieldError =
     form.formState.errors.imageUrl?.message ?? imageError ?? undefined;
 
@@ -271,6 +273,40 @@ export function ProductEditorPage({ productId }: { productId?: string }) {
               </Field>
             </div>
 
+            <div className="two-columns">
+              <Field label="前台徽章" hint="顯示在商品圖片左上角">
+                <select {...form.register("badge")}>
+                  {productBadgeSchema.options.map((value) => (
+                    <option key={value} value={value}>
+                      {PRODUCT_BADGE_LABELS[value]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field
+                label="商品標籤"
+                hint={`以逗號分隔，最多 ${MAX_PRODUCT_TAGS} 個`}
+                error={form.formState.errors.tags?.message}
+              >
+                <input
+                  placeholder="例如：旅行必備, 多色可選"
+                  {...form.register("tags")}
+                />
+              </Field>
+            </div>
+            <p className="field-help">
+              首頁快捷圖示會依標籤篩選，建議使用：
+              {SUGGESTED_PRODUCT_TAGS.join("、")}。
+            </p>
+
+            <label className="checkbox-field">
+              <input type="checkbox" {...form.register("customizable")} />
+              <span>
+                <b>可客製化</b>
+                <small>前台可用「可客製化」篩選，並歸入「客製禮贈」</small>
+              </span>
+            </label>
+
             <label className="checkbox-field">
               <input type="checkbox" {...form.register("featured")} />
               <span>
@@ -311,8 +347,25 @@ export function ProductEditorPage({ productId }: { productId?: string }) {
               </div>
             )}
             <span className="product-category-chip">
-              {form.watch("category")}
+              {watchedBadge === "none"
+                ? form.watch("category")
+                : PRODUCT_BADGE_LABELS[watchedBadge]}
             </span>
+            {previewTags.length > 0 && (
+              <div className="tag-row">
+                {previewTags.map((tag) => (
+                  <span className="tag" key={tag}>
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
+            {hiddenTagCount > 0 && (
+              <p className="field-help">
+                前台卡片只顯示前 {PREVIEW_TAG_LIMIT} 個標籤，其餘{" "}
+                {hiddenTagCount} 個仍可用於搜尋與篩選。
+              </p>
+            )}
             <h1>{form.watch("name") || "未命名商品"}</h1>
             <p>{form.watch("description") || "商品說明會顯示在這裡。"}</p>
             <strong className="product-price">
